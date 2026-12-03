@@ -330,6 +330,43 @@ final class StepAndDeletionTests: XCTestCase {
         )
     }
 
+    func testRefreshInterrupted_NamesUnpairAndRepair() {
+        let message = APIClientError.refreshInterrupted.localizedDescription
+        XCTAssertTrue(message.contains("Unpair this phone"))
+        XCTAssertTrue(message.contains("Connected devices"))
+        XCTAssertEqual(
+            message,
+            "Refreshing this phone’s key was interrupted, so another try isn’t safe. Unpair this phone, then add it again in YourPHR Settings → Connected devices."
+        )
+    }
+
+    func testRefreshFailure_RecoverableTransportAllowsRetry() {
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(CancellationError()))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(URLError(.notConnectedToInternet)))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(URLError(.cannotFindHost)))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(URLError(.cannotConnectToHost)))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(URLError(.dnsLookupFailed)))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(URLError(.cancelled)))
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(
+            NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        ))
+        let wrapped = NSError(
+            domain: "test",
+            code: 1,
+            userInfo: [NSUnderlyingErrorKey: URLError(.cannotConnectToHost)]
+        )
+        XCTAssertTrue(RefreshFailure.isRecoverableTransport(wrapped))
+    }
+
+    func testRefreshFailure_AmbiguousTransportStaysSticky() {
+        XCTAssertFalse(RefreshFailure.isRecoverableTransport(URLError(.timedOut)))
+        XCTAssertFalse(RefreshFailure.isRecoverableTransport(URLError(.networkConnectionLost)))
+        XCTAssertFalse(RefreshFailure.isRecoverableTransport(URLError(.secureConnectionFailed)))
+        XCTAssertFalse(RefreshFailure.isRecoverableTransport(
+            NSError(domain: "test", code: 1, userInfo: nil)
+        ))
+    }
+
     func testLocalNetwork_PrivateAddressesNeedPermission() {
         XCTAssertTrue(LocalNetworkHost.isLocal(URL(string: "http://192.168.1.20:4200/api")))
         XCTAssertTrue(LocalNetworkHost.isLocal(URL(string: "http://10.0.0.5:8080/api")))

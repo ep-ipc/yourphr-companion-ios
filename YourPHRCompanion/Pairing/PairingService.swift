@@ -70,7 +70,8 @@ final class PairingService {
     }
 
     private func performRefresh() async throws {
-        let refreshToken = try keychain.beginPresentedRefresh()
+        try keychain.ensureRefreshNotAlreadyPresented()
+        let refreshToken = try keychain.refreshToken()
         let client = try makeClient()
         do {
             let grant = try await client.refreshDevice(refreshToken)
@@ -80,21 +81,63 @@ final class PairingService {
             }
         } catch let error as APIClientError {
             switch error {
-            case .paused, .rateLimited, .localNetworkDenied:
-                keychain.clearPresentedRefresh()
-                throw error
-            case .permissionEnded:
+            case .paused, .rateLimited, .localNetworkDenied, .permissionEnded:
+                // Safe to surface as-is: the refresh was not spent, or the grant is already over.
                 throw error
             default:
+                // Response may have rotated the key without this phone seeing the new one.
+                keychain.markPresentedRefresh(refreshToken)
                 throw APIClientError.refreshInterrupted
             }
         } catch {
+            if RefreshFailure.isRecoverableTransport(error) {
+                // Request almost certainly never reached YourPHR — keep the refresh for a later try.
+                throw error
+            }
+            keychain.markPresentedRefresh(refreshToken)
             throw APIClientError.refreshInterrupted
         }
     }
 }
 
-/// One refresh at a time. A second caller waits for the first instead of presenting the same token.
+/// Whether a refresh failure is safe to retry with the same refresh token.
+enum RefreshFailure {
+    /// DNS / offline / cancelled before a response — the server should not have rotated the key.
+    /// Timeouts and dropped connections are not included: the request may already have been spent.
+    static func isRecoverableTransport(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError {
+            return isRecoverable(urlError.code)
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain,
+           isRecoverable(URLError.Code(rawValue: nsError.code)) {
+            return true
+        }
+        if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error {
+            return isRecoverableTransport(underlying)
+        }
+        return false
+    }
+
+    private static func isRecoverable(_ code: URLError.Code) -> Bool {
+        switch code {
+        case .notConnectedToInternet,
+             .cannotFindHost,
+             .cannotConnectToHost,
+             .dnsLookupFailed,
+             .internationalRoamingOff,
+             .callIsActive,
+             .dataNotAllowed,
+             .cancelled:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// One refresh at a time. A second caller waits for the first instead of sending the same token twice.
 private actor RefreshGate {
     private var task: Task<Void, Error>?
 

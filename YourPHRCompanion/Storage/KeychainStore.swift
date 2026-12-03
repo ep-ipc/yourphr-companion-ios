@@ -83,16 +83,25 @@ final class KeychainStore {
         ].forEach(remove)
     }
 
-    /// Mark this refresh token as presented before the request leaves the phone.
-    func beginPresentedRefresh() throws -> String {
+    /// The current refresh token, or not-paired. Does not mark it presented.
+    func refreshToken() throws -> String {
         guard let refresh = get(account: Account.refreshToken), !refresh.isEmpty else {
             throw APIClientError.notPaired
         }
+        return refresh
+    }
+
+    /// A prior ambiguous refresh already spent this token locally — do not send it again.
+    func ensureRefreshNotAlreadyPresented() throws {
+        let refresh = try refreshToken()
         if get(account: Account.presentedRefresh) == refresh {
             throw APIClientError.refreshInterrupted
         }
-        try set(refresh, account: Account.presentedRefresh)
-        return refresh
+    }
+
+    /// Record that this refresh may have reached the server, so a second send is unsafe.
+    func markPresentedRefresh(_ refresh: String) {
+        try? set(refresh, account: Account.presentedRefresh)
     }
 
     func clearPresentedRefresh() {

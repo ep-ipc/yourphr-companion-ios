@@ -30,7 +30,7 @@ enum APIClientError: LocalizedError, Equatable {
                 ? "This phone is paused. Resume it in Settings → Connected devices."
                 : message
         case .refreshInterrupted:
-            return "The connection dropped while refreshing this phone’s key. Add the device again in Settings → Connected devices so the key is not sent twice."
+            return "Refreshing this phone’s key was interrupted, so another try isn’t safe. Unpair this phone, then add it again in YourPHR Settings → Connected devices."
         case .rateLimited(let message):
             return message.isEmpty ? "YourPHR asked this phone to wait, then try again." : message
         case .healthDisabled:
