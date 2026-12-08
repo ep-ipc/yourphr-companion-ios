@@ -330,6 +330,13 @@ final class StepAndDeletionTests: XCTestCase {
         )
     }
 
+    func testEncryptionKeyRequired_NamesTheEnvVar() {
+        XCTAssertEqual(
+            APIClientError.encryptionKeyRequired.localizedDescription,
+            "YourPHR cannot accept health samples until YOURPHR_DATABASE_ENCRYPTION_KEY is set on the server."
+        )
+    }
+
     func testRefreshInterrupted_NamesUnpairAndRepair() {
         let message = APIClientError.refreshInterrupted.localizedDescription
         XCTAssertTrue(message.contains("Unpair this phone"))

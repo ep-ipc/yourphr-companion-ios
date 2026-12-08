@@ -11,6 +11,7 @@ enum APIClientError: LocalizedError, Equatable {
     case refreshInterrupted
     case rateLimited(String)
     case healthDisabled
+    case encryptionKeyRequired
     /// Local Network permission is off, so iOS reports the LAN address as offline.
     case localNetworkDenied(String)
 
@@ -35,6 +36,8 @@ enum APIClientError: LocalizedError, Equatable {
             return message.isEmpty ? "YourPHR asked this phone to wait, then try again." : message
         case .healthDisabled:
             return "YourPHR is not accepting health samples. Turn on Connected devices and Health, then sync again."
+        case .encryptionKeyRequired:
+            return "YourPHR cannot accept health samples until YOURPHR_DATABASE_ENCRYPTION_KEY is set on the server."
         case .localNetworkDenied(let host):
             return "iOS blocked YourPHR Companion from reaching \(host) on the local network. Tap Allow if asked to find devices on your local network. YourPHR Companion appears under Settings → Privacy & Security → Local Network only after that prompt."
         }
@@ -165,6 +168,9 @@ final class APIClient {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404, call == .upload {
             throw APIClientError.healthDisabled
+        }
+        if status == 503, call == .upload {
+            throw APIClientError.encryptionKeyRequired
         }
         if status == 401 || status == 403 || status == 429 {
             throw try refusal(status: status, data: data, call: call)
